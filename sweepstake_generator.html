@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>World Cup 2026 Sweepstake</title>
+  
+  <!-- Tailwind CSS for styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Vue 3 for functionality (no build step needed!) -->
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  
+  <style>
+    /* Prevents unstyled content from flashing while loading */
+    [v-cloak] { display: none !important; }
+  </style>
+</head>
+<body class="min-h-screen bg-gray-50 p-4 md:p-8 font-sans text-gray-800">
+  
+  <div id="app" v-cloak class="max-w-6xl mx-auto space-y-6">
+    
+    <!-- Header Section -->
+    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+      <div>
+        <h1 class="text-2xl font-bold text-emerald-700">World Cup 2026 Sweepstake Generator</h1>
+        <p class="text-gray-500 text-sm mt-1">Configure players, run the draw, and paste straight into Google Sheets.</p>
+      </div>
+      <div class="flex flex-wrap gap-3">
+        <button 
+          @click="runSweepstake"
+          :disabled="participants.length < 2"
+          class="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 text-white px-5 py-2.5 rounded-lg font-medium transition-colors"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="12" height="12" x="2" y="10" rx="2" ry="2"/><path d="m17.92 14 3.5-3.5a2.24 2.24 0 0 0 0-3l-5-4.92a2.24 2.24 0 0 0-3 0L10 6"/><path d="M6 18h.01"/><path d="M10 14h.01"/><path d="M15 6h.01"/><path d="M18 9h.01"/></svg>
+          Run Sweepstake
+        </button>
+        
+        <template v-if="results.length > 0">
+          <button @click="copyToSheets" class="flex items-center gap-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-4 py-2.5 rounded-lg font-medium transition-colors">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+            {{ copied ? "Copied!" : "Copy for Sheets" }}
+          </button>
+          <button @click="downloadCsv" class="flex items-center gap-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-4 py-2.5 rounded-lg font-medium transition-colors" title="Download CSV">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+          </button>
+        </template>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- Configuration Sidebar -->
+      <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200 space-y-6 h-fit">
+        <div>
+          <h2 class="text-lg font-semibold mb-3 text-gray-800">1. Draw Settings</h2>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Teams per Person</label>
+          <select
+            v-model.number="teamsPerPerson"
+            @change="results = []"
+            class="w-full border border-gray-300 rounded-lg p-2.5 bg-gray-50 text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          >
+            <option v-for="n in (maxTeamsPerPerson || 1)" :key="n" :value="n">
+              {{ n }} Teams each ({{ n * participants.length }} total teams)
+            </option>
+          </select>
+        </div>
+
+        <div>
+          <div class="flex justify-between items-end mb-2">
+            <label class="block text-sm font-medium text-gray-700">2. Participants ({{ participants.length }})</label>
+          </div>
+          <div class="flex gap-2 mb-3">
+            <input
+              type="text"
+              v-model="newParticipant"
+              @keydown.enter="addParticipant"
+              placeholder="Add a name..."
+              class="flex-1 border border-gray-300 rounded-lg p-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+            <button @click="addParticipant" class="bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-2 rounded-lg font-medium">Add</button>
+          </div>
+          <ul class="space-y-2 max-h-64 overflow-y-auto pr-2">
+            <li v-for="(p, i) in participants" :key="i" class="flex justify-between items-center bg-gray-50 p-2.5 rounded-lg border border-gray-100">
+              <span class="text-sm font-medium text-gray-700">{{ p }}</span>
+              <button @click="removeParticipant(i)" class="text-gray-400 hover:text-red-500 transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              </button>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Results Area -->
+      <div class="lg:col-span-2 bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+        <h2 class="text-lg font-semibold mb-4 text-gray-800">3. Results</h2>
+        
+        <div v-if="results.length === 0" class="flex flex-col items-center justify-center h-64 text-gray-400 border-2 border-dashed border-gray-200 rounded-xl bg-gray-50">
+          <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mb-3 opacity-40 text-emerald-600"><path d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2V9M9 21H5a2 2 0 0 1-2-2V9m0 0h18"/></svg>
+          <p class="font-medium text-gray-500">Ready for the draw</p>
+          <p class="text-sm mt-1">Click "Run Sweepstake" when you're set.</p>
+        </div>
+        
+        <div v-else class="overflow-x-auto rounded-lg border border-gray-200">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr>
+                <th class="border-b-2 border-gray-200 p-3 bg-gray-50 font-semibold text-gray-700 whitespace-nowrap">Participant</th>
+                <th v-for="n in teamsPerPerson" :key="n" class="border-b-2 border-gray-200 p-3 bg-gray-50 font-semibold text-gray-700 whitespace-nowrap">
+                  Pot {{ n }} Team
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(r, i) in results" :key="i" class="hover:bg-emerald-50/50 transition-colors">
+                <td class="border-b border-gray-100 p-3 font-medium text-gray-800 whitespace-nowrap">{{ r.name }}</td>
+                <td v-for="(team, j) in r.teams" :key="j" class="border-b border-gray-100 p-3 text-gray-600 whitespace-nowrap">{{ team }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Pots Preview -->
+    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+      <div class="flex items-center gap-2 mb-4">
+        <h2 class="text-lg font-semibold text-gray-800">Active Seeding Pots</h2>
+        <span class="bg-emerald-100 text-emerald-800 text-xs px-2 py-1 rounded-full font-medium">
+          Top {{ participants.length * teamsPerPerson }} teams used
+        </span>
+      </div>
+      <p class="text-sm text-gray-500 mb-4">
+        Teams are grouped by strength into dynamic pots based on your number of participants. Every player draws exactly one team from each pot.
+      </p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+        <div v-for="potIndex in getPotRange()" :key="potIndex" class="border border-gray-200 rounded-lg p-4 bg-gray-50">
+          <h3 class="font-semibold text-sm mb-3 text-emerald-700 border-b border-gray-200 pb-2">Pot {{ potIndex + 1 }}</h3>
+          <ul class="text-sm text-gray-600 grid grid-cols-2 gap-x-2 gap-y-1.5">
+            <li v-for="team in getPotTeams(potIndex)" :key="team" class="truncate" :title="team">• {{ team }}</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const { createApp, ref, computed, watch } = Vue;
+
+    createApp({
+      setup() {
+        const participants = ref(["Person 1", "Person 2", "Person 3", "Person 4", "Person 5", "Person 6"]);
+        const newParticipant = ref("");
+        const teamsPerPerson = ref(3);
+        const results = ref([]);
+        const copied = ref(false);
+
+        const allTeamsSorted = [
+            "🇫🇷 France", "🇪🇸 Spain", "🇦🇷 Argentina", "🏴󠁧󠁢󠁥󠁮󠁧󠁿 England", "🇵🇹 Portugal", "🇧🇷 Brazil",
+            "🇲🇦 Morocco", "🇳🇱 Netherlands", "🇧🇪 Belgium", "🇩🇪 Germany", "🇭🇷 Croatia", "🇨🇴 Colombia",
+            "🇸🇳 Senegal", "🇲🇽 Mexico", "🇺🇸 USA", "🇺🇾 Uruguay", "🇯🇵 Japan", "🇨🇭 Switzerland",
+            "🇮🇷 Iran", "🇹🇷 Turkey", "🇦🇹 Austria", "🇪🇨 Ecuador", "🇰🇷 South Korea", "🇦🇺 Australia",
+            "🇩🇿 Algeria", "🇪🇬 Egypt", "🇨🇦 Canada", "🇳🇴 Norway", "🇵🇦 Panama", "🇨🇮 Ivory Coast",
+            "🇸🇪 Sweden", "🇵🇾 Paraguay", "🇨🇿 Czechia", "🏴󠁧󠁢󠁳󠁣󠁴󠁿 Scotland", "🇨🇩 DR Congo", "🇹🇳 Tunisia",
+            "🇺🇿 Uzbekistan", "🇶🇦 Qatar", "🇮🇶 Iraq", "🇿🇦 South Africa", "🇸🇦 Saudi Arabia", "🇯🇴 Jordan",
+            "🇧🇦 Bosnia and Herzegovina", "🇨🇻 Cape Verde", "🇬🇭 Ghana", "🇭🇹 Haiti", "🇨🇼 Curaçao", "🇳🇿 New Zealand"
+        ];
+
+        const maxTeamsPerPerson = computed(() => {
+            return Math.floor(allTeamsSorted.length / (participants.value.length || 1));
+        });
+
+        watch(() => participants.value.length, () => {
+            if (teamsPerPerson.value > maxTeamsPerPerson.value) {
+                teamsPerPerson.value = maxTeamsPerPerson.value || 1;
+            }
+        });
+
+        const addParticipant = () => {
+            if (newParticipant.value.trim() && participants.value.length < 48) {
+                participants.value.push(newParticipant.value.trim());
+                newParticipant.value = "";
+                results.value = []; 
+            }
+        };
+
+        const removeParticipant = (index) => {
+            participants.value.splice(index, 1);
+            results.value = []; 
+        };
+
+        const runSweepstake = () => {
+            if (participants.value.length < 2) return;
+
+            let newResults = participants.value.map(p => ({ name: p, teams: [] }));
+
+            for (let potIndex = 0; potIndex < teamsPerPerson.value; potIndex++) {
+                const start = potIndex * participants.value.length;
+                const end = start + participants.value.length;
+                
+                let currentPot = [...allTeamsSorted.slice(start, end)];
+                
+                // Shuffle current pot
+                for (let i = currentPot.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [currentPot[i], currentPot[j]] = [currentPot[j], currentPot[i]];
+                }
+
+                // Assign
+                participants.value.forEach((p, idx) => {
+                    newResults[idx].teams.push(currentPot[idx]);
+                });
+            }
+
+            results.value = newResults;
+        };
+
+        const copyToSheets = () => {
+            if (!results.value.length) return;
+            
+            let tsv = "Participant\t" + Array.from({length: teamsPerPerson.value}, (_, i) => `Team ${i + 1} (Pot ${i + 1})`).join("\t") + "\n";
+            results.value.forEach(r => {
+                tsv += `${r.name}\t` + r.teams.join("\t") + "\n";
+            });
+
+            const textArea = document.createElement("textarea");
+            textArea.value = tsv;
+            document.body.appendChild(textArea);
+            textArea.select();
+            try {
+                document.execCommand('copy');
+                copied.value = true;
+                setTimeout(() => copied.value = false, 2000);
+            } catch (err) {
+                console.error('Copy failed', err);
+            }
+            document.body.removeChild(textArea);
+        };
+
+        const downloadCsv = () => {
+            if (!results.value.length) return;
+            let csv = "Participant," + Array.from({length: teamsPerPerson.value}, (_, i) => `Team ${i + 1} (Pot ${i + 1})`).join(",") + "\n";
+            results.value.forEach(r => {
+                csv += `"${r.name}",` + r.teams.map(t => `"${t}"`).join(",") + "\n";
+            });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = "world_cup_sweepstake.csv";
+            link.style.display = 'none';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        };
+
+        const getPotRange = () => {
+            return Array.from({length: teamsPerPerson.value}, (_, i) => i);
+        };
+
+        const getPotTeams = (potIndex) => {
+            const start = potIndex * participants.value.length;
+            const end = start + participants.value.length;
+            return allTeamsSorted.slice(start, end);
+        };
+
+        return {
+            participants, newParticipant, teamsPerPerson, results, copied,
+            maxTeamsPerPerson, addParticipant, removeParticipant, runSweepstake,
+            copyToSheets, downloadCsv, getPotRange, getPotTeams
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>
