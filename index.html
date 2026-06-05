@@ -13,6 +13,14 @@
   <style>
     /* Prevents unstyled content from flashing while loading */
     [v-cloak] { display: none !important; }
+
+    /* Custom animation for revealing a team */
+    @keyframes popIn {
+      0% { transform: scale(0.5); opacity: 0; }
+      70% { transform: scale(1.1); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop { animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
   </style>
 </head>
 <body class="min-h-screen bg-gray-50 p-4 md:p-8 font-sans text-gray-800">
@@ -27,6 +35,7 @@
       </div>
       <div class="flex flex-wrap gap-3">
         <button 
+          v-if="!isDrawing"
           @click="runSweepstake"
           :disabled="participants.length < 2"
           class="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 text-white px-5 py-2.5 rounded-lg font-medium transition-colors"
@@ -34,8 +43,16 @@
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="12" height="12" x="2" y="10" rx="2" ry="2"/><path d="m17.92 14 3.5-3.5a2.24 2.24 0 0 0 0-3l-5-4.92a2.24 2.24 0 0 0-3 0L10 6"/><path d="M6 18h.01"/><path d="M10 14h.01"/><path d="M15 6h.01"/><path d="M18 9h.01"/></svg>
           Run Sweepstake
         </button>
+        <button 
+          v-else
+          @click="skipAnimation"
+          class="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white px-5 py-2.5 rounded-lg font-medium transition-colors animate-pulse"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 19 22 12 13 5 13 19"/><polygon points="2 19 11 12 2 5 2 19"/></svg>
+          Skip Animation
+        </button>
         
-        <template v-if="results.length > 0">
+        <template v-if="results.length > 0 && !isDrawing && results[0].teams[0] !== null">
           <button @click="copyToSheets" class="flex items-center gap-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-4 py-2.5 rounded-lg font-medium transition-colors">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
             {{ copied ? "Copied!" : "Copy for Sheets" }}
@@ -56,7 +73,8 @@
           <select
             v-model.number="teamsPerPerson"
             @change="results = []"
-            class="w-full border border-gray-300 rounded-lg p-2.5 bg-gray-50 text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            :disabled="isDrawing"
+            class="w-full border border-gray-300 rounded-lg p-2.5 bg-gray-50 text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <option v-for="n in (maxTeamsPerPerson || 1)" :key="n" :value="n">
               {{ n }} Teams each ({{ n * participants.length }} total teams)
@@ -73,15 +91,16 @@
               type="text"
               v-model="newParticipant"
               @keydown.enter="addParticipant"
+              :disabled="isDrawing"
               placeholder="Add a name..."
-              class="flex-1 border border-gray-300 rounded-lg p-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              class="flex-1 border border-gray-300 rounded-lg p-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed"
             />
-            <button @click="addParticipant" class="bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-2 rounded-lg font-medium">Add</button>
+            <button @click="addParticipant" :disabled="isDrawing" class="bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-2 rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed">Add</button>
           </div>
           <ul class="space-y-2 max-h-64 overflow-y-auto pr-2">
             <li v-for="(p, i) in participants" :key="i" class="flex justify-between items-center bg-gray-50 p-2.5 rounded-lg border border-gray-100">
               <span class="text-sm font-medium text-gray-700">{{ p }}</span>
-              <button @click="removeParticipant(i)" class="text-gray-400 hover:text-red-500 transition-colors">
+              <button @click="removeParticipant(i)" :disabled="isDrawing" class="text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50 disabled:hover:text-gray-400 disabled:cursor-not-allowed">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
               </button>
             </li>
@@ -112,7 +131,20 @@
             <tbody>
               <tr v-for="(r, i) in results" :key="i" class="hover:bg-emerald-50/50 transition-colors">
                 <td class="border-b border-gray-100 p-3 font-medium text-gray-800 whitespace-nowrap">{{ r.name }}</td>
-                <td v-for="(team, j) in r.teams" :key="j" class="border-b border-gray-100 p-3 text-gray-600 whitespace-nowrap">{{ team }}</td>
+                <td v-for="(team, j) in r.teams" :key="j" class="border-b border-gray-100 p-3 whitespace-nowrap">
+                  <!-- Revealed Team -->
+                  <span v-if="team !== null" class="animate-pop inline-block text-gray-800 font-medium bg-emerald-50 px-2 py-1 rounded border border-emerald-100">
+                    {{ team }}
+                  </span>
+                  <!-- Actively Spinning Team -->
+                  <span v-else-if="isDrawing && currentPerson === i && currentPot === j" class="text-emerald-600 font-medium inline-block min-w-[140px]">
+                    {{ spinningTeam }}
+                  </span>
+                  <!-- Waiting to be revealed -->
+                  <span v-else class="text-gray-300 font-bold tracking-widest inline-block min-w-[140px]">
+                    ???
+                  </span>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -153,6 +185,14 @@
         const teamsPerPerson = ref(3);
         const results = ref([]);
         const copied = ref(false);
+
+        // Animation States
+        const isDrawing = ref(false);
+        const currentPerson = ref(0);
+        const currentPot = ref(0);
+        const spinningTeam = ref("");
+        let spinInterval = null;
+        let finalDraw = [];
 
         const allTeamsSorted = [
             "🇫🇷 France", "🇪🇸 Spain", "🇦🇷 Argentina", "🏴󠁧󠁢󠁥󠁮󠁧󠁿 England", "🇵🇹 Portugal", "🇧🇷 Brazil",
@@ -197,21 +237,71 @@
                 const start = potIndex * participants.value.length;
                 const end = start + participants.value.length;
                 
-                let currentPot = [...allTeamsSorted.slice(start, end)];
+                let currentPotArr = [...allTeamsSorted.slice(start, end)];
                 
                 // Shuffle current pot
-                for (let i = currentPot.length - 1; i > 0; i--) {
+                for (let i = currentPotArr.length - 1; i > 0; i--) {
                     const j = Math.floor(Math.random() * (i + 1));
-                    [currentPot[i], currentPot[j]] = [currentPot[j], currentPot[i]];
+                    [currentPotArr[i], currentPotArr[j]] = [currentPotArr[j], currentPotArr[i]];
                 }
 
                 // Assign
                 participants.value.forEach((p, idx) => {
-                    newResults[idx].teams.push(currentPot[idx]);
+                    newResults[idx].teams.push(currentPotArr[idx]);
                 });
             }
 
-            results.value = newResults;
+            // --- ANIMATION SETUP ---
+            finalDraw = newResults;
+            // Fill UI with 'null' initially to hide results
+            results.value = participants.value.map(p => ({ name: p, teams: Array(teamsPerPerson.value).fill(null) }));
+            isDrawing.value = true;
+            currentPerson.value = 0;
+            currentPot.value = 0;
+
+            // Start rapid random team name cycling (Slot machine effect)
+            spinInterval = setInterval(() => {
+                const randomIdx = Math.floor(Math.random() * allTeamsSorted.length);
+                spinningTeam.value = allTeamsSorted[randomIdx];
+            }, 50);
+
+            // Function to step through and reveal one by one
+            const revealNext = () => {
+                if (!isDrawing.value) return; // Stop if user hit "Skip"
+
+                // Lock in the actual drawn team for the current cell
+                results.value[currentPerson.value].teams[currentPot.value] = finalDraw[currentPerson.value].teams[currentPot.value];
+
+                // Move to next person
+                currentPerson.value++;
+                
+                // If we finished all people in this pot, move to the next pot
+                if (currentPerson.value >= participants.value.length) {
+                    currentPerson.value = 0;
+                    currentPot.value++;
+                }
+
+                // If pots are remaining, queue up the next reveal
+                if (currentPot.value < teamsPerPerson.value) {
+                    setTimeout(revealNext, 400); // 400ms delay per team reveal
+                } else {
+                    // Animation complete
+                    isDrawing.value = false;
+                    clearInterval(spinInterval);
+                    spinningTeam.value = "";
+                }
+            };
+
+            // Kick off the first reveal
+            setTimeout(revealNext, 400);
+        };
+
+        const skipAnimation = () => {
+            if (!isDrawing.value) return;
+            isDrawing.value = false;
+            clearInterval(spinInterval);
+            spinningTeam.value = "";
+            results.value = finalDraw; // Instantly show all results
         };
 
         const copyToSheets = () => {
@@ -265,7 +355,8 @@
         return {
             participants, newParticipant, teamsPerPerson, results, copied,
             maxTeamsPerPerson, addParticipant, removeParticipant, runSweepstake,
-            copyToSheets, downloadCsv, getPotRange, getPotTeams
+            copyToSheets, downloadCsv, getPotRange, getPotTeams,
+            isDrawing, currentPerson, currentPot, spinningTeam, skipAnimation
         };
       }
     }).mount('#app');
